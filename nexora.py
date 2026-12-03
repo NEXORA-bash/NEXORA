@@ -131,7 +131,7 @@ def register():
     first = len(db["users"]) == 0
     db["users"][username] = {
         "name": name, "salt": salt, "password": digest,
-        "rank": "owner" if first else "member",
+        "rank": "member",
         "group": "general", "created": stamp(), "last_login": stamp(),
         "touch": True, "api_key": ""
     }
@@ -450,14 +450,22 @@ def touch():
 def mykey(args):
     u = db["users"][current]
     if not args:
-        console.print("[yellow]/mykey set API_KEY | /mykey show | /mykey delete[/]")
-    elif args[0] == "set" and len(args) == 2:
-        u["api_key"] = args[1]; save()
-        console.print("[green]API key disimpan lokal. Jangan bagikan file database.json.[/]")
+        console.print("[yellow]/mykey set | /mykey show | /mykey delete[/]")
+    elif args[0] == "set":
+        key = Prompt.ask("Tempel API key Groq").strip()
+        if not key:
+            console.print("[red]API key kosong.[/]")
+            return
+        u["api_key"] = key
+        save()
+        console.print("[green]API key berhasil disimpan.[/]")
     elif args[0] == "show":
         console.print("[grey70]API key:[/] " + ("*" * 8 + u["api_key"][-4:] if u.get("api_key") else "[yellow]Belum diatur[/]"))
     elif args[0] == "delete":
-        u["api_key"] = ""; save(); console.print("[green]API key dihapus.[/]")
+        u["api_key"] = ""
+        save()
+        console.print("[green]API key dihapus.[/]")
+
 
 def ai(args):
     key = db["users"][current].get("api_key", "")
@@ -468,14 +476,16 @@ def ai(args):
     base = db["settings"].get("api_base", "https://api.openai.com/v1").rstrip("/")
     model = db["settings"].get("model", "gpt-4o-mini")
     payload = json.dumps({"model":model, "messages":[{"role":"user","content":" ".join(args)}]}).encode()
-    req = urllib.request.Request(base + "/chat/completions", data=payload, headers={"Authorization":"Bearer "+key, "Content-Type":"application/json"})
+    req = urllib.request.Request(base + "/chat/completions", data=payload, headers={"Authorization":"Bearer "+key, "Content-Type":"application/json", "User-Agent":"NEXORA-Terminal/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=45) as response:
             result = json.loads(response.read().decode())
         answer = result["choices"][0]["message"]["content"]
         console.print(Panel(answer, title=f"AI — {model}", border_style="green"))
     except urllib.error.HTTPError as e:
-        console.print(f"[red]API error: HTTP {e.code}. Periksa API key, saldo, model, dan endpoint.[/]")
+        detail = e.read().decode("utf-8", errors="replace")
+        console.print(f"[red]API error: HTTP {e.code}[/]")
+        console.print(detail)
     except Exception as e:
         console.print(f"[red]Gagal menghubungi AI: {e}[/]")
 
